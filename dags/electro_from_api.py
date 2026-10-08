@@ -16,7 +16,7 @@ SOURCE = "electro"
 API_URL = "https://beta.by/v1/stations?limit=100"
 
 SHORT_DESCRIPTION = "Fetch electro stations from API and save to S3"
-
+start_date = pendulum.datetime(2026, 10, 1, tz="Europe/Moscow")
 args = {
     "owner": OWNER,
     "retries": 3,
@@ -119,6 +119,7 @@ with DAG(
     dag_id=DAG_ID,
     schedule_interval="0 5 * * *",
     default_args=args,
+    start_date=start_date,          
     tags=["s3", "raw", "electro"],
     description=SHORT_DESCRIPTION,
     concurrency=1,
