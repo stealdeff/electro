@@ -14,8 +14,6 @@ DAG_ID = "electro_from_api"
 LAYER = "raw"
 SOURCE = "electro"
 API_URL = "https://beta.by/v1/stations?limit=100"
-ACCESS_KEY = Variable.get("access_key")
-SECRET_KEY = Variable.get("secret_key")
 
 SHORT_DESCRIPTION = "Fetch electro stations from API and save to S3"
 start_date = pendulum.datetime(2026, 10, 1, tz="Europe/Moscow")
@@ -31,6 +29,8 @@ def fetch_and_save(**context):
     resp.raise_for_status()
     data = resp.json()
     stations = data.get("data", [])
+    access_key = Variable.get("access_key")
+    secret_key = Variable.get("secret_key")
 
     if not stations:
         logging.warning("Нет данных из API")
@@ -81,17 +81,17 @@ def fetch_and_save(**context):
 
     con = duckdb.connect()
     try:
- 
-        con.execute("""
+        s3_config = f"""
             SET TIMEZONE='UTC';
             INSTALL httpfs;
             LOAD httpfs;
             SET s3_url_style = 'path';
-            SET s3_endpoint = 'minio:9011';
-            SET s3_access_key_id = '{ACCESS_KEY}';
-            SET s3_secret_access_key ='{SECRET_KEY}';
+            SET s3_endpoint = 'minio:9000';
+            SET s3_access_key_id = '{access_key}';
+            SET s3_secret_access_key = '{secret_key}';
             SET s3_use_ssl = FALSE;
-        """)
+        """
+        con.execute(s3_config)
  
         con.register("df_stations", df_stations)
         con.register("df_connectors", df_connectors)
