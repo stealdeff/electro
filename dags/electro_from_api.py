@@ -87,7 +87,7 @@ def fetch_and_save(**context):
             INSTALL httpfs;
             LOAD httpfs;
             SET s3_url_style = 'path';
-            SET s3_endpoint = 'minio:9000';
+            SET s3_endpoint = 'minio:9011';
             SET s3_access_key_id = '{ACCESS_KEY}';
             SET s3_secret_access_key ='{SECRET_KEY}';
             SET s3_use_ssl = FALSE;
