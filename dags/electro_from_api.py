@@ -43,34 +43,68 @@ def fetch_and_save(**context):
 
     for element in stations:
         station_id = element.get("id")
+        externalId=element.get("externalId")
         station_name = element.get("name")
-        address_name = element.get("address")
+        
+        #так как в оперпаторых есть вложеные данные еще
+        operator = element.get("operator", {}) or {}
+        operator_id = operator.get("id")
+        operator_name = operator.get("name")
+        operator_website = operator.get("websiteUrl")
+        operator_logo = operator.get("logoUrl")
+        
+        latitude = element.get("latitude")
+        longitude=element.get("longitude")
         status = element.get("status")
-        connector_types = element.get("connectorTypes", [])
-        connectors = element.get("connectors", [])
-
+        powerKw=element.get("powerKw")
+        evse_count = element.get("evseCountOnSite")
+        last_imported = element.get("lastImportedAt")
+        #в коннекторах тоже есть вложенные данные
+        connector_types_raw = element.get("connectorTypes", [])
+        connector_types_json = json.dumps(connector_types_raw, ensure_ascii=False)
+       
         stations_rows.append({
             "station_id": station_id,
-            "name": station_name,
-            "address": address_name,
-            "status": status,
-            "connector_types": json.dumps(connector_types, ensure_ascii=False),
-            "connectors_count": len(connectors),
+            "externalId":externalId,
+            "station_name":station_name,
+            "latitude": latitude,
+            "longitude":longitude,
+            "status":status,
+            "powerKw": powerKw,
+            "evse_count": evse_count,
+            "last_imported":last_imported,
+            
+            "operator_id": operator_id,
+            "operator_name": operator_name,
+            "operator_website": operator_website,
+            "operator_logo": operator_logo,
+            
+            "connector_types_json": connector_types_json,
         })
-
+        #каждый коннектор - отдельная строка
+        connectors = element.get("connectors", [])
         for c in connectors:
             standard = c.get("standard")
+            current_kind = c.get("currentKind")
             power = c.get("powerKw")
             c_status = c.get("status")
             tariff = c.get("tariff", {}) or {}
             price = tariff.get("amount")
-
+            currency = tariff.get("currency")
+            unit = tariff.get("unit")
+            evse_index = c.get("evseIndex")
+            
             connectors_rows.append({
-                "station_id": station_id,
+                "station_id": station_id,  # id станции ( первичный ключ)
                 "standard": standard,
+                "current_kind": current_kind,
                 "power_kw": power,
                 "connector_status": c_status,
-                "price_amount": price,
+                "evse_index": evse_index,
+                
+                "tariff_amount": price,
+                "tariff_currency": currency,
+                "tariff_unit": unit,
             })
 
     df_stations = pd.DataFrame(stations_rows)
@@ -122,7 +156,7 @@ with DAG(
     schedule_interval="0 5 * * *",
     default_args=args,
     start_date=start_date,          
-    tags=["s3", "raw", "electro"],
+    tags=["s3", "raw", "electro","operators"],
     description=SHORT_DESCRIPTION,
     concurrency=1,
     max_active_runs=1,
