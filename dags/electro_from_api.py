@@ -81,6 +81,7 @@ def fetch_and_save(**context):
 
     con = duckdb.connect()
     try:
+        # cтрока для правильного распознавания access_key и secret_key
         s3_config = f"""
             SET TIMEZONE='UTC';
             INSTALL httpfs;
