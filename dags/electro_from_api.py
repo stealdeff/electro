@@ -14,6 +14,8 @@ DAG_ID = "electro_from_api"
 LAYER = "raw"
 SOURCE = "electro"
 API_URL = "https://beta.by/v1/stations?limit=100"
+ACCESS_KEY = Variable.get("access_key")
+SECRET_KEY = Variable.get("secret_key")
 
 SHORT_DESCRIPTION = "Fetch electro stations from API and save to S3"
 start_date = pendulum.datetime(2026, 10, 1, tz="Europe/Moscow")
@@ -75,8 +77,7 @@ def fetch_and_save(**context):
     df_connectors = pd.DataFrame(connectors_rows)
 
     ds = context["ds"]   
-    ACCESS_KEY = Variable.get("access_key")
-    SECRET_KEY = Variable.get("secret_key")
+ 
 
     con = duckdb.connect()
     try:
@@ -87,10 +88,10 @@ def fetch_and_save(**context):
             LOAD httpfs;
             SET s3_url_style = 'path';
             SET s3_endpoint = 'minio:9000';
-            SET s3_access_key_id = ?;
-            SET s3_secret_access_key = ?;
+            SET s3_access_key_id = '{ACCESS_KEY}';
+            SET s3_secret_access_key ='{SECRET_KEY}';
             SET s3_use_ssl = FALSE;
-        """, [ACCESS_KEY, SECRET_KEY])
+        """)
  
         con.register("df_stations", df_stations)
         con.register("df_connectors", df_connectors)
