@@ -16,16 +16,17 @@ SOURCE = "electro"
 API_URL = "https://beta.by/v1/stations?limit=100"
 
 SHORT_DESCRIPTION = "Fetch electro stations from API and save to S3"
-start_date = pendulum.datetime(2026, 10, 1, tz="Europe/Moscow")
+start_date = pendulum.datetime(2026, 10, 8, tz="Europe/Moscow")
 args = {
     "owner": OWNER,
     "retries": 3,
-    "retry_delay": pendulum.duration(minutes=5),
+    "retry_delay": pendulum.duration(hours=2),
 }
 
 def fetch_and_save(**context):
     logging.info("Начинаем выгрузку данных из API")
     resp = requests.get(API_URL, timeout=60)
+    #load_date = pendulum.parse(ds).date()
     resp.raise_for_status()
     data = resp.json()
     stations = data.get("data", [])
@@ -80,6 +81,7 @@ def fetch_and_save(**context):
             "operator_logo": operator_logo,
             
             "connector_types_json": connector_types_json,
+           # "load_date": load_date.date()  ,
         })
         #каждый коннектор - отдельная строка
         connectors = element.get("connectors", [])
