@@ -1,6 +1,7 @@
 import logging
 import duckdb
 import pendulum
+import os
 from airflow import DAG
 from airflow.models import Variable
 from airflow.operators.empty import EmptyOperator
@@ -48,71 +49,63 @@ def get_dates(**context) -> tuple[str, str]:
 
 def get_and_transfer_raw_data_to_pg(**context):
     """"""
-    ds = context["ds"]  
-    con = duckdb.connect()
-
-    con.sql(
+    ds = context["ds"]   
+    db_path = "/opt/airflow/data/dwh.duckdb"
+    os.makedirs(os.path.dirname(db_path), exist_ok=True)
+    con = duckdb.connect(db_path)
+    con.execute("CREATE SCHEMA IF NOT EXISTS raw_data_electro;")
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS raw_data_electro.stations (
+        station_id VARCHAR,
+        externalId VARCHAR,
+        station_name VARCHAR,
+        latitude VARCHAR,
+        longitude VARCHAR,
+        status VARCHAR,
+        powerKw VARCHAR,
+        evse_count VARCHAR,
+        last_imported VARCHAR,
+        operator_id VARCHAR,
+        operator_name VARCHAR,
+        operator_website VARCHAR,
+        operator_logo VARCHAR,
+        connector_types_json VARCHAR,
+        load_date DATE
+    );
+""")
+    con.execute(
         f"""
-        SET TIMEZONE='UTC';
-        INSTALL httpfs;
-        LOAD httpfs;
         SET s3_url_style = 'path';
         SET s3_endpoint = 'minio:9000';
         SET s3_access_key_id = '{ACCESS_KEY}';
         SET s3_secret_access_key = '{SECRET_KEY}';
         SET s3_use_ssl = FALSE;
-
-        CREATE SECRET dwh_postgres (
-            TYPE postgres,
-            HOST 'postgres_dwh',
-            PORT 5432,
-            DATABASE postgres,
-            USER 'postgres',
-            PASSWORD '{PASSWORD}'
-        );
-
-        ATTACH '' AS dwh_postgres_db (TYPE postgres, SECRET dwh_postgres);
-
-        INSERT INTO dwh_postgres_db.{SCHEMA}.{TARGET_TABLE}
-        (
-         station_id           ,
-         externalId           ,
-         station_name         ,
-         latitude             ,
-         longitude            ,
-         status               ,
-         powerKw              ,
-         evse_count           ,
-         last_imported        ,          
-         operator_id          ,
-         operator_name        ,
-         operator_website     ,
-         operator_logo        ,
-         connector_types_json       ,
-         load_date  
-        )
-        SELECT
-             station_id           ,
-                    externalId           ,
-                    station_name         ,
-                    latitude             ,
-                    longitude            ,
-                    status               ,
-                    powerKw              ,
-                    evse_count           ,
-                    last_imported        ,          
-                    operator_id          ,
-                    operator_name        ,
-                    operator_website     ,
-                    operator_logo        ,
-                    connector_types_json       ,
-                    load_date  
-        FROM 's3://electroprod/{LAYER}/{SOURCE}/{ds}/stations.parquet';
-        """,
-    )
+        """)
+        
+    s3_path = f"s3://electroprod/raw/electro/{ds}/stations.parquet"
+     # Вставка данных из Parquet в DuckDB
+    con.execute(f"""
+            INSERT INTO raw_data_electro.stations
+            SELECT
+                station_id,
+                externalId,
+                station_name,
+                latitude,
+                longitude,
+                status,
+                powerKw,
+                evse_count,
+                last_imported,
+                operator_id,
+                operator_name,
+                operator_website,
+                operator_logo,
+                connector_types_json,
+                CAST('{ds}' AS DATE) AS load_date
+            FROM '{s3_path}';
+        """)
 
     con.close()
-
 
 
 with DAG(
@@ -133,7 +126,7 @@ with DAG(
 
     sensor_on_raw_layer = ExternalTaskSensor(
         task_id="sensor_on_raw_layer",
-        external_dag_id="electro_from_api_to_s3",
+        external_dag_id="electro_from_api",
         allowed_states=["success"],
         mode="reschedule",
         timeout=360000,  
