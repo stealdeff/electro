@@ -218,3 +218,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Базы данных DuckDB
+*.duckdb
+data_new/
+data/
+
+# Логи Airflow
+logs/
+**/logs/
+
+# Docker
+.docker/
+docker-compose.override.yml
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.env

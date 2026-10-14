@@ -50,7 +50,7 @@ def get_dates(**context) -> tuple[str, str]:
 def get_and_transfer_raw_data_to_pg(**context):
     """"""
     ds = context["ds"]   
-    db_path = "/opt/airflow/data/dwh.duckdb"
+    db_path = "/opt/airflow/data_new/dwh.duckdb"
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
     con = duckdb.connect(db_path)
     con.execute("CREATE SCHEMA IF NOT EXISTS raw_data_electro;")
@@ -72,7 +72,23 @@ def get_and_transfer_raw_data_to_pg(**context):
         connector_types_json VARCHAR,
         load_date DATE
     );
+    
 """)
+    con.execute("""
+    CREATE TABLE IF NOT EXISTS raw_data_electro.connectors (
+        station_id VARCHAR,
+        standard VARCHAR,
+        current_kind VARCHAR,
+        power_kw VARCHAR,
+        connector_status VARCHAR,
+        evse_index VARCHAR,
+        tariff_amount VARCHAR,
+        tariff_currency VARCHAR,
+        tariff_unit VARCHAR,
+        load_date DATE
+    );
+    
+""")    
     con.execute(
         f"""
         SET s3_url_style = 'path';
@@ -83,7 +99,23 @@ def get_and_transfer_raw_data_to_pg(**context):
         """)
         
     s3_path = f"s3://electroprod/raw/electro/{ds}/stations.parquet"
+    s3_path2 = f"s3://electroprod/raw/electro/{ds}/connectors.parquet"
      # Вставка данных из Parquet в DuckDB
+    con.execute(f"""
+            INSERT INTO raw_data_electro.connectors
+            SELECT
+                station_id ,
+                standard ,
+                current_kind ,
+                power_kw ,
+                connector_status ,
+                evse_index ,
+                tariff_amount ,
+                tariff_currency ,
+                tariff_unit ,
+                CAST('{ds}' AS DATE) AS load_date
+            FROM '{s3_path2}';
+        """)
     con.execute(f"""
             INSERT INTO raw_data_electro.stations
             SELECT
@@ -104,7 +136,6 @@ def get_and_transfer_raw_data_to_pg(**context):
                 CAST('{ds}' AS DATE) AS load_date
             FROM '{s3_path}';
         """)
-
     con.close()
 
 
