@@ -52,7 +52,7 @@ def get_and_transfer_raw_data_to_pg(**context):
     ds = context["ds"]   
     db_path = "/opt/airflow/data/dwh.duckdb"
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    con = duckdb.connect(db_path)
+    con = duckdb.connect()
     con.execute("CREATE SCHEMA IF NOT EXISTS raw_data_electro;")
     con.execute("""
     CREATE TABLE IF NOT EXISTS raw_data_electro.stations (

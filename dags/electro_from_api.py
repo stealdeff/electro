@@ -114,7 +114,7 @@ def fetch_and_save(**context):
 
     ds = context["ds"]   
  
-
+ 
     con = duckdb.connect()
     try:
         # cтрока для правильного распознавания access_key и secret_key
