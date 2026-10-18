@@ -13,10 +13,10 @@ OWNER = "analetko"
 DAG_ID = "electro_from_api"
 LAYER = "raw"
 SOURCE = "electro"
-API_URL = "https://beta.by/v1/stations?limit=100"
+API_URL = "https://beta.by/v1/stations?"
 
 SHORT_DESCRIPTION = "Fetch electro stations from API and save to S3"
-start_date = pendulum.datetime(2026, 10, 8, tz="Europe/Moscow")
+start_date = pendulum.datetime(2026, 10, 10, tz="Europe/Moscow")
 args = {
     "owner": OWNER,
     "retries": 3,

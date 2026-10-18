@@ -32,7 +32,7 @@ SHORT_DESCRIPTION = "SHORT DESCRIPTION"
 
 args = {
     "owner": OWNER,
-    "start_date": pendulum.datetime(2026, 10, 8, tz="Europe/Moscow"),
+    "start_date": pendulum.datetime(2026, 10, 10, tz="Europe/Moscow"),
     "catchup": True,
     "retries": 3,
     "retry_delay": pendulum.duration(minutes=1),
@@ -50,7 +50,7 @@ def get_dates(**context) -> tuple[str, str]:
 def get_and_transfer_raw_data_to_pg(**context):
     """"""
     ds = context["ds"]   
-    db_path = "/opt/airflow/data_new/dwh.duckdb"
+    db_path = "/opt/airflow/data/dwh.duckdb"
     os.makedirs(os.path.dirname(db_path), exist_ok=True)
     con = duckdb.connect(db_path)
     con.execute("CREATE SCHEMA IF NOT EXISTS raw_data_electro;")
