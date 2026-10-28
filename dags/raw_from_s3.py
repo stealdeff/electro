@@ -31,7 +31,7 @@ args = {
     "start_date": pendulum.datetime(2026, 10, 10, tz="Europe/Moscow"),
     "catchup": True,
     "retries": 3,
-    "retry_delay": pendulum.duration(minutes=1),
+    "retry_delay": pendulum.duration(minutes=60),
 }
 
 def load_to_postgres(**context):
