@@ -1,52 +1,57 @@
 import logging
+
 import duckdb
-from airflow import DAG
-from airflow.operators.python import PythonOperator
 import pendulum
+from airflow import DAG
 from airflow.models import Variable
+from airflow.operators.empty import EmptyOperator
+from airflow.operators.python import PythonOperator
+from airflow.sensors.external_task import ExternalTaskSensor
 
 log = logging.getLogger(__name__)
 
 OWNER = "analetko"
 DAG_ID = "raw_from_s3"
+
 SCHEMA = "raw_data_electro"
 TARGET_TABLE_STATIONS = "stations"
 TARGET_TABLE_CONNECTORS = "connectors"
 
 # S3
-ACCESS_KEY = Variable.get("access_key")
-SECRET_KEY = Variable.get("secret_key")
+BUCKET = "electroprod"
 
-# DuckDB
-PASSWORD = Variable.get("pg_password")
-
-
-# Сервис PostgreSQL в docker-compose (проверь имя!)
+# PostgreSQL (сервис из docker-compose)
 PG_SERVICE_NAME = "postgres_dwh"
 PG_USER = "postgres"
-PG_DATABASE = "postgres"  
+PG_DATABASE = "postgres"
+PG_PORT = 5432
 
-args = {
+default_args = {
     "owner": OWNER,
     "start_date": pendulum.datetime(2026, 10, 10, tz="Europe/Moscow"),
-    "catchup": True,
+    "catchup": False,
     "retries": 3,
     "retry_delay": pendulum.duration(minutes=60),
 }
 
+
 def load_to_postgres(**context):
-    ds = context.get("ds")
-    if not ds:
-        raise ValueError("Missing execution date (ds) in context")
+    ds = context["ds"]
 
-    log.info(f"[{ds}] Начало загрузки в PostgreSQL")
+    # секреты читаем внутри таски, а не при парсинге DAG-а
+    access_key = Variable.get("access_key")
+    secret_key = Variable.get("secret_key")
+    pg_password = Variable.get("pg_password")
 
+    log.info("[%s] Начало загрузки в PostgreSQL", ds)
 
-    if not ACCESS_KEY or not SECRET_KEY:
-        raise ValueError("S3 credentials are missing. Check Airflow Variables: access_key, secret_key")
+    s3_path_stations = f"s3://{BUCKET}/raw/electro/{ds}/stations.parquet"
+    s3_path_connectors = f"s3://{BUCKET}/raw/electro/{ds}/connectors.parquet"
 
     con = duckdb.connect()
     try:
+        con.execute("SET TimeZone='UTC';")
+
         con.execute("INSTALL postgres;")
         con.execute("LOAD postgres;")
 
@@ -54,26 +59,26 @@ def load_to_postgres(**context):
         CREATE SECRET dwh_postgres (
             TYPE postgres,
             HOST '{PG_SERVICE_NAME}',
-            PORT 5432,
+            PORT {PG_PORT},
             DATABASE '{PG_DATABASE}',
             USER '{PG_USER}',
-            PASSWORD '{PASSWORD}'
+            PASSWORD '{pg_password}'
         );
         """)
- 
         con.execute("ATTACH '' AS dwh_pg (TYPE postgres, SECRET dwh_postgres);")
- 
+
+        # ---------- DDL ----------
         con.execute(f"CREATE SCHEMA IF NOT EXISTS dwh_pg.{SCHEMA};")
- 
+
         con.execute(f"""
         CREATE TABLE IF NOT EXISTS dwh_pg.{SCHEMA}.{TARGET_TABLE_STATIONS} (
             station_id VARCHAR,
-            externalId VARCHAR,
+            "externalId" VARCHAR,
             station_name VARCHAR,
             latitude DOUBLE PRECISION,
             longitude DOUBLE PRECISION,
             status VARCHAR,
-            powerKw DOUBLE PRECISION,
+            "powerKw" DOUBLE PRECISION,
             evse_count INTEGER,
             last_imported VARCHAR,
             operator_id VARCHAR,
@@ -100,19 +105,35 @@ def load_to_postgres(**context):
         );
         """)
         log.info("Схема и таблицы в PostgreSQL созданы/проверены.")
- 
+
+        # ---------- S3 ----------
         con.execute("INSTALL httpfs;")
         con.execute("LOAD httpfs;")
         con.execute("SET s3_url_style = 'path';")
         con.execute("SET s3_endpoint = 'minio:9000';")
-        con.execute(f"SET s3_access_key_id = '{ACCESS_KEY}';")
-        con.execute(f"SET s3_secret_access_key = '{SECRET_KEY}';")
+        con.execute(f"SET s3_access_key_id = '{access_key}';")
+        con.execute(f"SET s3_secret_access_key = '{secret_key}';")
         con.execute("SET s3_use_ssl = FALSE;")
 
-        s3_path_stations = f"s3://electroprod/raw/electro/{ds}/stations.parquet"
-        s3_path_connectors = f"s3://electroprod/raw/electro/{ds}/connectors.parquet"
-
-        log.info(f"Загрузка коннекторов из: {s3_path_connectors}")
+        # ---------- проверка, что файлы есть и не пустые ----------
+        for path in (s3_path_connectors, s3_path_stations):
+            rows = con.execute(
+                f"SELECT count(*) FROM read_parquet('{path}')"
+            ).fetchone()[0]
+            if rows == 0:
+                raise ValueError(f"Файл пустой или отсутствует: {path}")
+            log.info("Найдено строк в %s: %s", path, rows)
+ 
+        con.execute(f"""
+        DELETE FROM dwh_pg.{SCHEMA}.{TARGET_TABLE_CONNECTORS}
+        WHERE load_date = CAST('{ds}' AS DATE);
+        """)
+        con.execute(f"""
+        DELETE FROM dwh_pg.{SCHEMA}.{TARGET_TABLE_STATIONS}
+        WHERE load_date = CAST('{ds}' AS DATE);
+        """)
+ 
+        log.info("Загрузка коннекторов из: %s", s3_path_connectors)
         con.execute(f"""
         INSERT INTO dwh_pg.{SCHEMA}.{TARGET_TABLE_CONNECTORS}
         SELECT
@@ -129,17 +150,17 @@ def load_to_postgres(**context):
         FROM '{s3_path_connectors}'
         """)
 
-        log.info(f"Загрузка станций из: {s3_path_stations}")
+        log.info("Загрузка станций из: %s", s3_path_stations)
         con.execute(f"""
         INSERT INTO dwh_pg.{SCHEMA}.{TARGET_TABLE_STATIONS}
         SELECT
             station_id,
-            externalId,
+            "externalId",
             station_name,
             CAST(latitude AS DOUBLE PRECISION),
             CAST(longitude AS DOUBLE PRECISION),
             status,
-            CAST(powerKw AS DOUBLE PRECISION),
+            CAST("powerKw" AS DOUBLE PRECISION),
             CAST(evse_count AS INTEGER),
             last_imported,
             operator_id,
@@ -151,25 +172,47 @@ def load_to_postgres(**context):
         FROM '{s3_path_stations}'
         """)
 
-        log.info("Данные успешно загружены в PostgreSQL.")
-    except Exception as e:
-        log.error(f"Ошибка при загрузке данных: {e}")
-        raise e
+        cnt_st = con.execute(
+            f"SELECT count(*) FROM dwh_pg.{SCHEMA}.{TARGET_TABLE_STATIONS} WHERE load_date = CAST('{ds}' AS DATE)"
+        ).fetchone()[0]
+        cnt_cn = con.execute(
+            f"SELECT count(*) FROM dwh_pg.{SCHEMA}.{TARGET_TABLE_CONNECTORS} WHERE load_date = CAST('{ds}' AS DATE)"
+        ).fetchone()[0]
+        log.info("[%s] Загружено: stations=%s, connectors=%s", ds, cnt_st, cnt_cn)
+
+    except Exception:
+        log.exception("[%s] Ошибка при загрузке данных", ds)
+        raise
     finally:
         con.close()
+
 
 with DAG(
     dag_id=DAG_ID,
     schedule_interval="0 5 * * *",
-    default_args=args,
+    default_args=default_args,
     tags=["s3", "postgres", "ods"],
     description="Load raw data from S3 to PostgreSQL",
     max_active_runs=1,
 ) as dag:
+
+    start = EmptyOperator(task_id="start")
+
+    # ждём, пока electro_from_api выгрузит файлы в S3
+    sensor_on_api = ExternalTaskSensor(
+        task_id="sensor_on_api",
+        external_dag_id="electro_from_api",
+        external_task_id="get_and_transfer_api_data_to_s3",
+        allowed_states=["success"],
+        failed_states=["failed", "skipped"],
+        mode="reschedule",
+        poke_interval=60,
+        timeout=3600,
+    )
 
     load_task = PythonOperator(
         task_id="load_to_postgres",
         python_callable=load_to_postgres,
     )
 
-    load_task
+    start >> sensor_on_api >> load_task

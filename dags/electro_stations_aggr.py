@@ -36,7 +36,7 @@ with DAG(
         external_dag_id="raw_from_s3",
         allowed_states=["success"],
         mode="reschedule",
-        timeout=360000,
+        timeout=3600,
         poke_interval=60,
     )
  
