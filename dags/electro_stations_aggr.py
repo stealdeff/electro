@@ -6,8 +6,7 @@ from airflow.sensors.external_task import ExternalTaskSensor
 
 OWNER = "analetko"
 DAG_ID = "electro_stations_aggr"
-LAYER = "raw"
-SCHEMA = "raw_data_electro"
+SCHEMA = "staging"
 PG_CONNECT = "postgres_dwh"
 TARGET_TABLE = f"{SCHEMA}.stations_agg"
 
@@ -17,6 +16,7 @@ args = {
     "catchup": False,  #чтобы куча раз за прошлые дни не запускалась
     "retries": 3,
     "retry_delay": pendulum.duration(minutes=10),
+    
 }
 
 with DAG(
@@ -36,7 +36,7 @@ with DAG(
         external_dag_id="raw_from_s3",
         allowed_states=["success"],
         mode="reschedule",
-        timeout=360000,
+        timeout=3600,
         poke_interval=60,
     )
  
@@ -81,13 +81,13 @@ with DAG(
                        PARTITION BY station_id, standard, evse_index 
                        ORDER BY load_date DESC
                    ) AS rn
-            FROM {SCHEMA}.connectors
+            FROM {SCHEMA}.stg_connectors
         ),
         latest_stations AS (
             
             SELECT *,
                    ROW_NUMBER() OVER (PARTITION BY station_id ORDER BY load_date DESC) AS rn
-            FROM {SCHEMA}.stations
+            FROM {SCHEMA}.stg_stations
         )
         SELECT
             ls.station_id,
