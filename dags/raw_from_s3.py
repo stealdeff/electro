@@ -13,7 +13,7 @@ log = logging.getLogger(__name__)
 OWNER = "analetko"
 DAG_ID = "raw_from_s3"
 
-SCHEMA = "raw_data_electro"
+SCHEMA = "raw"
 TARGET_TABLE_STATIONS = "stations"
 TARGET_TABLE_CONNECTORS = "connectors"
 

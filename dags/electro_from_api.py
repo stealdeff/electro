@@ -21,6 +21,7 @@ args = {
     "owner": OWNER,
     "retries": 3,
     "retry_delay": pendulum.duration(hours=2),
+    "catchup": False
 }
 
 def fetch_and_save(**context):
