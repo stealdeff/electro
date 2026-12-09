@@ -7,7 +7,7 @@ import os
  
 PG_PARAMS = dict(st.secrets["postgres"])
 
-SCHEMA = "raw_data_electro"
+SCHEMA = "marts"
 TABLE = "stations_agg"
 
 R_EARTH_KM = 6371.0
@@ -17,7 +17,7 @@ R_EARTH_KM = 6371.0
 def load_stations() -> pd.DataFrame:
     query = f"""
         SELECT station_id, station_name, latitude, longitude,
-              powerkw, total_connectors, available_connectors,
+              power_kw, total_connectors, available_connectors,
                connector_types, last_updated
         FROM {SCHEMA}.{TABLE};
     """
@@ -83,13 +83,13 @@ else:
     st.subheader(f"Найдено станций: {len(result)}")
     st.dataframe(
         result[[
-            "station_name", "distance_km", "powerkw",
+            "station_name", "distance_km", "power_kw",
             "available_connectors", "total_connectors",
             "connector_types", "station_id",
         ]].rename(columns={
             "station_name": "Станция",
             "distance_km": "Расстояние, км",
-            "powerkw": "Мощность, кВт",
+            "power_kw": "Мощность, кВт",
             "available_connectors": "Свободно",
             "total_connectors": "Всего коннекторов",
             "connector_types": "Разъёмы",
